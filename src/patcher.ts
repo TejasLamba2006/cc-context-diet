@@ -350,36 +350,42 @@ export function buildInjectedRuntimeCode(): string {
 `;
 }
 
-// 1. Proxy gate in l2() / ty()
+// 1. Proxy gate in l2() / ty() (<=2.1.289) and VKn() (2.1.310+)
 const PROXY_GATE_RE =
   /if\(!([A-Za-z0-9_$]+)\.ENABLE_TOOL_SEARCH&&!([A-Za-z0-9_$]+)\(\)&&([A-Za-z0-9_$]+)\(\)==="firstParty"&&!([A-Za-z0-9_$]+)\(\)\)/g;
 
-// 2. Model unsupported check NHe() / JQ()
+const VKN_PROXY_GATE_RE =
+  /(function\s+[A-Za-z0-9_$]+\(\)\{)(return\s+[A-Za-z0-9_$]+\(\)\?![A-Za-z0-9_$]+\(\):[A-Za-z0-9_$.]+\.CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS&&![A-Za-z0-9_$]+\(\)\})/g;
+
+// 2. Model unsupported check NHe() / JQ() / jfn()
 const MODEL_UNSUPPORTED_RE =
   /function ([A-Za-z0-9_$]+)\(([A-Za-z0-9_$]+)\)\{let ([A-Za-z0-9_$]+)=\2\.toLowerCase\(\),([A-Za-z0-9_$]+)=([A-Za-z0-9_$]+)\(\);for\(let ([A-Za-z0-9_$]+) of \4\)if\(\3\.includes\(\6\.toLowerCase\(\)\)\)return!1;return!0\}/g;
 
-// 3. Wire tools sanitizer POd() / H$o()
+// 3. Wire tools sanitizer POd() / H$o() / sua()
 const WIRE_TOOLS_RE =
   /function ([A-Za-z0-9_$]+)\(([A-Za-z0-9_$]+),([A-Za-z0-9_$]+)\)\{if\(([A-Za-z0-9_$]+)\(\)!=="foundry"\)return \2;/g;
 
-// 4. Wire messages normalizer QLS() / Pqt()
+// 4. Wire messages normalizer QLS() / Pqt() / Ce()
 const WIRE_MESSAGES_RE =
   /if\(!([A-Za-z0-9_$]+)\.useToolSearch\)([A-Za-z0-9_$]+)=\2\.map\(\(([A-Za-z0-9_$]+)\)=>\{switch\(\3\.type\)\{case"user":return ([A-Za-z0-9_$]+)\(\3\);case"assistant":return ([A-Za-z0-9_$]+)\(\3\);default:return \3\}\}\);/g;
 
-// 5. Skill listing formatter lGp() / Nen()
+// 5. Skill listing formatter lGp() / Nen() / GLn() (4 or 5 params)
 const SKILL_FORMAT_RE =
-  /function ([A-Za-z0-9_$]+)\(([A-Za-z0-9_$]+),([A-Za-z0-9_$]+),([A-Za-z0-9_$]+),([A-Za-z0-9_$]+)\)\{if\(\2\.length===0\)return"";let ([A-Za-z0-9_$]+)=([A-Za-z0-9_$]+)\(\4,\5\)/g;
+  /function ([A-Za-z0-9_$]+)\(([A-Za-z0-9_$]+),([A-Za-z0-9_$]+),([A-Za-z0-9_$]+),([A-Za-z0-9_$]+)(?:,([A-Za-z0-9_$]+=\2))?\)\{if\(\2\.length===0\)return"";let ([A-Za-z0-9_$]+)=([A-Za-z0-9_$]+)\(\4,\5\)/g;
 
-// 6. Subagent skill listing skip in Nli() / S3n()
+// 6. Subagent skill listing skip in Nli() / S3n() (<=2.1.289) and 2.1.310+ attachment builder
 const SUBAGENT_SKILLS_RE =
   /let\{newSkills:([A-Za-z0-9_$]+),isInitial:([A-Za-z0-9_$]+)\}=([A-Za-z0-9_$]+);([A-Za-z0-9_$]+)\(`Sending \$\{\1\.length\} skills via attachment/g;
 
-// 7. Skill tool validateInput + if(!found) SkillSearch hook
+const SUBAGENT_SKILLS_V2_RE =
+  /(if\([A-Za-z0-9_$]+\([A-Za-z0-9_$]+,([A-Za-z0-9_$]+)\.agentId\),([A-Za-z0-9_$]+)\.length===0\)return\[\];)(let\s+[A-Za-z0-9_$]+=[^;]+;[A-Za-z0-9_$]+\(`Sending \$\{\3\.length\} skills via attachment)/g;
+
+// 7. Skill tool validateInput + if(!found) SkillSearch hook (<=2.1.310 and 2.1.325+)
 const SKILL_VALIDATE_SIG_RE =
-  /(searchHint:"invoke a slash-command skill"[\s\S]{1,800}?async validateInput\()\{skill:([A-Za-z0-9_$]+)\}(,([A-Za-z0-9_$]+))?\)\{/g;
+  /(searchHint:"invoke a slash-command skill"[\s\S]{1,900}?async validateInput\()\{skill:([A-Za-z0-9_$]+)\}(,([^)]+))?\)\{/g;
 
 const SKILL_NOT_FOUND_RE =
-  /if\(!([A-Za-z0-9_$]+)\)\{let ([A-Za-z0-9_$]+)=([A-Za-z0-9_$]+)\(([A-Za-z0-9_$]+),([A-Za-z0-9_$]+),([A-Za-z0-9_$]+)(?:\.options)?\.spawnedBySkill\);/g;
+  /if\(!([A-Za-z0-9_$]+)\)\{(?:let [A-Za-z0-9_$]+=[A-Za-z0-9_$]+==="claude-in-chrome"\?[^;]+?,[A-Za-z0-9_$]+=[A-Za-z0-9_$]+\(([A-Za-z0-9_$]+),([A-Za-z0-9_$]+),[A-Za-z0-9_$]+(?:\.options)?\.spawnedBySkill\);|let [A-Za-z0-9_$]+=[A-Za-z0-9_$]+\(([A-Za-z0-9_$]+),([A-Za-z0-9_$]+),[A-Za-z0-9_$]+(?:\.options)?\.spawnedBySkill\);)/g;
 
 // 8. deferred_tools_delta compaction
 const DEFERRED_DELTA_RE = /case"deferred_tools_delta":\{/g;
@@ -415,6 +421,11 @@ export function transformCliJsContent(source: string): TransformResult {
     return `if(!(globalThis.__ccDietIsUniversalToolSearch&&globalThis.__ccDietIsUniversalToolSearch())&&!${envObj}.ENABLE_TOOL_SEARCH&&!${fn1}()&&${fn2}()==="firstParty"&&!${fn3}())`;
   });
 
+  transformed = transformed.replace(VKN_PROXY_GATE_RE, (_m, fnHead, fnBody) => {
+    proxyGateMatches += 1;
+    return `${fnHead}if(globalThis.__ccDietIsUniversalToolSearch&&globalThis.__ccDietIsUniversalToolSearch())return!1;${fnBody}`;
+  });
+
   transformed = transformed.replace(
     MODEL_UNSUPPORTED_RE,
     (_m, fnName, arg, lowVar, listVar, listFn, itemVar) => {
@@ -438,9 +449,10 @@ export function transformCliJsContent(source: string): TransformResult {
 
   transformed = transformed.replace(
     SKILL_FORMAT_RE,
-    (_m, fnName, skillsVar, scoreFn, arg3, arg4, budgetVar, budgetFn) => {
+    (_m, fnName, skillsVar, scoreFn, arg3, arg4, optArg5, budgetVar, budgetFn) => {
       skillFormatMatches += 1;
-      return `function ${fnName}(${skillsVar},${scoreFn},${arg3},${arg4}){if(${skillsVar}.length===0)return"";if(globalThis.__ccDietFormatSkillListing){let _ccOut=globalThis.__ccDietFormatSkillListing(${skillsVar},${scoreFn});if(typeof _ccOut==="string")return _ccOut}let ${budgetVar}=${budgetFn}(${arg3},${arg4})`;
+      const fifth = optArg5 ? `,${optArg5}` : "";
+      return `function ${fnName}(${skillsVar},${scoreFn},${arg3},${arg4}${fifth}){if(${skillsVar}.length===0)return"";if(globalThis.__ccDietFormatSkillListing){let _ccOut=globalThis.__ccDietFormatSkillListing(${skillsVar},${scoreFn});if(typeof _ccOut==="string")return _ccOut}let ${budgetVar}=${budgetFn}(${arg3},${arg4})`;
     },
   );
 
@@ -453,6 +465,14 @@ export function transformCliJsContent(source: string): TransformResult {
   );
 
   transformed = transformed.replace(
+    SUBAGENT_SKILLS_V2_RE,
+    (_m, guardPrefix, ctxVar, _skillsVar, logRest) => {
+      subagentSkillsMatches += 1;
+      return `${guardPrefix}if(globalThis.__ccDietSkipSubagentSkills&&globalThis.__ccDietSkipSubagentSkills(${ctxVar}))return[];${logRest}`;
+    },
+  );
+
+  transformed = transformed.replace(
     SKILL_VALIDATE_SIG_RE,
     (_m, prefix, skillVar, secondParamFull, _secondParamName) => {
       return `${prefix}{skill:${skillVar},args:_ccSkillArgs}${secondParamFull || ""}){\n`;
@@ -461,8 +481,10 @@ export function transformCliJsContent(source: string): TransformResult {
 
   transformed = transformed.replace(
     SKILL_NOT_FOUND_RE,
-    (fullMatch, cmdVar, _v2, _v3, skillsArrVar, skillNameVar) => {
+    (fullMatch, cmdVar, skillsArr325, skillName325, skillsArrOld, skillNameOld) => {
       skillSearchMatches += 1;
+      const skillsArrVar = skillsArr325 || skillsArrOld;
+      const skillNameVar = skillName325 || skillNameOld;
       return `if(!${cmdVar}){if(globalThis.__ccDietSkillSearch){let _ccRes=globalThis.__ccDietSkillSearch(${skillNameVar},typeof _ccSkillArgs==="string"?_ccSkillArgs:"",${skillsArrVar});if(_ccRes)return _ccRes}${fullMatch.slice(`if(!${cmdVar}){`.length)}`;
     },
   );
@@ -500,7 +522,11 @@ export function transformCliJsContent(source: string): TransformResult {
 
   const runtimeCode = buildInjectedRuntimeCode();
   let finalCode: string;
-  if (transformed.startsWith("#!")) {
+  const leadingCommentsMatch = transformed.match(/^(?:#![^\r\n]*\r?\n)?(?:\/\/[^\r\n]*\r?\n)+/);
+  if (leadingCommentsMatch) {
+    const idx = leadingCommentsMatch[0].length;
+    finalCode = transformed.slice(0, idx) + runtimeCode + transformed.slice(idx);
+  } else if (transformed.startsWith("#!")) {
     const firstNewline = transformed.indexOf("\n");
     if (firstNewline !== -1) {
       finalCode =

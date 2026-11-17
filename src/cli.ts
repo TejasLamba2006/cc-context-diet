@@ -77,7 +77,7 @@ export async function runCli(argv = process.argv): Promise<void> {
     .description(
       "Cut Claude Code Turn-1 context bloat by 85%: native SkillSearch, compact skill catalog, subagent skill diet, and universal gateway ToolSearch patcher",
     )
-    .version("1.0.0");
+    .version("1.0.1");
 
   program
     .command("audit")

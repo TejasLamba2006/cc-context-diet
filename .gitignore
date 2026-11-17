@@ -5,3 +5,5 @@ dist/
 publish.local.sh
 .env
 .env.*
+.omc/
+.remember/

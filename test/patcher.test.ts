@@ -207,4 +207,91 @@ describe("cc-diet patcher & runtime hooks", () => {
 
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
+
+  it("transforms all 8 Claude Code v2.1.325 context bloat call sites and preserves // @bun header at byte 0", async () => {
+    const bundle325 = `// @bun @bytecode
+// Version: 2.1.325
+function fDo(){return true}
+function ezs(){return false}
+function U1r(){return false}
+const i = { CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS: false };
+function VKn(){return fDo()?!ezs():i.CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS&&!U1r()}
+function zde(){if(VKn())return"standard";return"tst"}
+function jfn(e){let o=e.toLowerCase(),r=C();for(let n of r)if(o.includes(n.toLowerCase()))return!1;return!0}
+function sua(e,n){if(Ee()!=="foundry")return e;return e}
+function Ce(Ct,Pt,Mt){if(!Pt.useToolSearch)Ct=Ct.map((Nt)=>{switch(Nt.type){case"user":return xht(Nt);case"assistant":return aKn(Nt);default:return Nt}});return Ct}
+function GLn(e,n,r,s,h=e){if(e.length===0)return"";let y=f$t(r,s);return e.map((x)=>"- "+x.name+": "+x.description).join("\\n")}
+async function attachSkills(e){let v=[{name:"a",description:"b"}];let ne=v;if(nms(v,e.agentId),ne.length===0)return[];let ve=true;t(\`Sending \${ne.length} skills via attachment (\${ve?"initial":"dynamic"})\`);return ne}
+var RJe=mn({registryToolId:"89fc6630-aa1f-521f-b6b6-7dbf9876e7b2",name:_r,searchHint:"invoke a slash-command skill",isEnabled(){return true},create(e){let n=e;return{async validateInput({skill:s},{signal:ig,toolUseId:a}){let r=s.trim(),d=await ce(n),v=le(r,d,n),S=v.command;if(!S){let O=r==="claude-in-chrome"?{command_name:"claude-in-chrome"}:void 0,N=vds(d,r,n.spawnedBySkill);return{result:!1,message:"Unknown skill: "+r,errorCode:2}}return{result:!0}}}}});
+function renderAtt(e){switch(e.type){case"deferred_tools_delta":{let r=e.addedLines;return r}}}
+`;
+
+    const res = transformCliJsContent(bundle325);
+    expect(res.alreadyPatched).toBe(false);
+    expect(res.code.startsWith("// @bun @bytecode\n")).toBe(true);
+    expect(res.proxyGateMatches).toBe(1);
+    expect(res.modelGateMatches).toBe(1);
+    expect(res.wireToolsMatches).toBe(1);
+    expect(res.wireMessagesMatches).toBe(1);
+    expect(res.skillFormatMatches).toBe(1);
+    expect(res.subagentSkillsMatches).toBe(1);
+    expect(res.skillSearchMatches).toBe(1);
+    expect(res.deferredDeltaMatches).toBe(1);
+    expect(res.totalMatches).toBe(8);
+
+    const sandbox: Record<string, unknown> = {
+      globalThis: {},
+      process,
+      console,
+      Map,
+      Set,
+      Object,
+      Array,
+      JSON,
+      String,
+      Boolean,
+      Number,
+      C: () => ["claude-3-haiku"],
+      Ee: () => "firstParty",
+      xht: (x: unknown) => x,
+      aKn: (x: unknown) => x,
+      f$t: () => 40000,
+      nms: () => {},
+      t: () => {},
+      _r: "Skill",
+      mn: (def: unknown) => def,
+      ce: async () => [
+        { name: "task-observer", description: "Observe tasks" },
+        { name: "superpowers:tdd", description: "TDD workflow" },
+      ],
+      le: (name: string, list: Array<{ name: string }>) => ({
+        command: list.find((x) => x.name === name),
+      }),
+      vds: () => [],
+    };
+    sandbox.globalThis = sandbox;
+    vm.createContext(sandbox);
+    vm.runInContext(res.code, sandbox);
+
+    expect((sandbox.zde as () => string)()).toBe("tst");
+    const attachFn = sandbox.attachSkills as (ctx: { agentId?: string }) => Promise<unknown[]>;
+    await expect(attachFn({ agentId: "sub-1" })).resolves.toEqual([]);
+    await expect(attachFn({ agentId: undefined })).resolves.toHaveLength(1);
+
+    const RJeObj = sandbox.RJe as {
+      create: (ctx: { spawnedBySkill?: string }) => {
+        validateInput: (
+          input: { skill: string; args?: string },
+          meta: { signal?: unknown; toolUseId?: string },
+        ) => Promise<{ result: boolean; message?: string }>;
+      };
+    };
+    const validator = RJeObj.create({});
+    await expect(
+      validator.validateInput({ skill: "search:tdd" }, { toolUseId: "tu_1" }),
+    ).resolves.toMatchObject({
+      result: false,
+      message: expect.stringContaining("superpowers:tdd"),
+    });
+  });
 });
