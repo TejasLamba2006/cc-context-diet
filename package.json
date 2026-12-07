@@ -1,6 +1,6 @@
 {
   "name": "cc-context-diet",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Cut Claude Code Turn-1 context bloat by 85%: native SkillSearch, compact skill catalog, subagent skill diet, and universal gateway ToolSearch patcher",
   "type": "module",
   "bin": {

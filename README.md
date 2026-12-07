@@ -43,6 +43,10 @@ npx cc-context-diet unpatch
 
 `cc-diet` uses its own marker (`/* __CC_DIET_PATCH_V1__ */`) and backup suffix (`.cc-diet-backup`), coexisting cleanly alongside [`cc-subagent-models`](https://github.com/TejasLamba2006/cc-subagent-models) on the same `claude.exe` binary.
 
+## Compatibility
+
+Tested against Claude Code native builds 2.1.289, 2.1.325, 2.1.333 and 2.1.337. After `claude update`, re-run `cc-diet patch`.
+
 ## License
 
 MIT
